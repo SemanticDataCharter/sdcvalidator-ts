@@ -24,7 +24,7 @@ const result = validator.validate(recordXml);
 // { valid, structural: [...], semantic: [{ path, ev, kind, constraint, message }, ...] }
 
 const recovered = validator.recover(recordXml);
-// { ok, recoveries: [{ path, code, name, inserted }], unrecoverable: [...], record, text }
+// { ok, recoveries: [{ path, paths, code, name, inserted }], unrecoverable: [...], record, text }
 // Throws StructuralValidationError if the record has structural errors.
 ```
 
