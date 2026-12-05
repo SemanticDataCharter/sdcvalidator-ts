@@ -19,3 +19,9 @@ test('server.json passes the MCP registry\'s length limit', () => {
   // The registry rejects a description over 100 characters (422), after npm has already published.
   assert.ok(read('server.json').description.length <= 100);
 });
+
+test('the release runs the same conformance suite as the tests', () => {
+  const ref = (f: string) => /^\s*SUITE_REF:\s*(\S+)/m.exec(readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), 'utf8'))?.[1];
+  assert.ok(ref('test.yml'));
+  assert.equal(ref('release.yml'), ref('test.yml'));
+});
