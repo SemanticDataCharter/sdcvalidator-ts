@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.2.1] - 2026-12-05
+
+The 4.2.0 changes below, published. The v4.2.0 tag's release stopped before publishing, because its release
+workflow still ran the sdcvalidator 4.6.3 conformance suite; 4.2.0 is not on npm.
+
+### Fixed
+
+- The release workflow runs the sdcvalidator 4.7.0 conformance suite, the same one as the tests, and a test
+  requires the two workflows to pin the same suite.
+
 ## [4.2.0] - 2026-12-05
 
 ### Changed
