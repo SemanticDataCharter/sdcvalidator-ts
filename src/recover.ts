@@ -5,7 +5,7 @@
  * reported, never skipped; a structural error rejects the record.
  */
 import type { SdcError } from './validate.js';
-import { STRUCTURAL_ELEMENTS } from './validate.js';
+import { elementOf, STRUCTURAL_ELEMENTS } from './validate.js';
 import { childElements, clark, Document, Element, localOf, SDC4_NS } from './xml.js';
 
 /** ISO 21090 codes and names, as the reference model and sdcvalidator define them. */
@@ -20,7 +20,10 @@ const INSERT_AFTER = new Set(['label', 'act']);
 const INSERT_BEFORE = new Set(['vtb', 'vte', 'tr', 'modified', 'latitude', 'longitude']);
 
 export interface Recovery {
+  /** The first failing element in the value. */
   path: string;
+  /** Every failing element the ExceptionalValue covers, in document order (one value can fail in more than one element). */
+  paths: string[];
   code: string;
   name: string;
   /** True if recovery inserted the ExceptionalValue; false if the record already carried one. */
@@ -57,15 +60,37 @@ function steps(path: string): string[] {
   return out;
 }
 
-/** The element at a path, taking the first matching child at each step, as the reference does. */
+/**
+ * The element at a path. A step may carry a position index (`name[2]`, as sdcvalidator reports it);
+ * a step without one must match exactly one child, so a path that does not name a single element
+ * gives undefined rather than a guess.
+ */
 export function findByPath(root: Element, path: string): Element | undefined {
   let parts = steps(path);
-  if (parts[0] === clark(root)) parts = parts.slice(1);
+  if (parts[0] === clark(root) || parts[0] === `${clark(root)}[1]`) parts = parts.slice(1);
   let current: Element | undefined = root;
   for (const part of parts) {
-    current = childElements(current).find((c) => clark(c) === part);
+    const m = /^(.*)\[(\d+)\]$/.exec(part);
+    const name = m ? m[1] : part;
+    const matches: Element[] = childElements(current).filter((c) => clark(c) === name);
+    if (m) current = matches[Number(m[2]) - 1];
+    else current = matches.length === 1 ? matches[0] : undefined;
     if (!current) return undefined;
   }
+  return current;
+}
+
+/** The element in `copy` at the same place `el` has in its own document. */
+function counterpart(el: Element, copy: Element): Element | undefined {
+  const chain: number[] = [];
+  let node: Element = el;
+  while (node.parentNode && node.parentNode.nodeType === 1) {
+    const parent = node.parentNode as Element;
+    chain.unshift(childElements(parent).indexOf(node));
+    node = parent;
+  }
+  let current: Element | undefined = copy;
+  for (const i of chain) current = current && childElements(current)[i];
   return current;
 }
 
@@ -83,7 +108,9 @@ function insertionIndex(parent: Element): number {
 
 /**
  * Recover a record. `errors` are the record's validation errors, in document order; `source` is
- * left unchanged.
+ * left unchanged. Every error is accounted for: covered by an ExceptionalValue (listed in a
+ * recovery's `paths`) or listed in `unrecoverable`. A value that fails in more than one element gets
+ * one ExceptionalValue that covers them all (INV when their codes differ).
  */
 export function recover(source: Document, errors: SdcError[]): RecoveryResult {
   const structural = errors.filter((e) => e.tier === 'structural');
@@ -91,35 +118,51 @@ export function recover(source: Document, errors: SdcError[]): RecoveryResult {
   const record = source.cloneNode(true) as Document;
   const root = record.documentElement!;
   const result: RecoveryResult = { record, recoveries: [], unrecoverable: [], ok: true };
-  const covered = new Set<Element>();
+
+  const groups = new Map<Element, SdcError[]>();
   for (const e of errors) {
-    const target = findByPath(root, e.path);
+    const known = elementOf.get(e);
+    const target = known ? counterpart(known, root) : findByPath(root, e.path);
     const parent = target?.parentNode as Element | undefined;
-    if (e.ev === null || !parent || parent.nodeType !== 1) {
+    if (e.ev === null || !parent || parent.nodeType !== 1 || STRUCTURAL_ELEMENTS.has(localOf(steps(e.path).at(-1)!))) {
       result.unrecoverable.push(e);
       continue;
     }
-    if (covered.has(parent)) continue; // a second failure in a value already covered
+    const group = groups.get(parent);
+    if (group) group.push(e);
+    else groups.set(parent, [e]);
+  }
+
+  for (const [parent, group] of groups) {
+    const paths = group.map((e) => e.path);
     const existing = childElements(parent).find((c) => c.localName! in EXCEPTIONAL_VALUES);
     if (existing) {
       const code = existing.localName!;
-      result.recoveries.push({ path: e.path, code, name: EXCEPTIONAL_VALUES[code], inserted: false });
-    } else if (STRUCTURAL_ELEMENTS.has(localOf(steps(e.path).at(-1)!))) {
-      result.unrecoverable.push(e);
+      result.recoveries.push({ path: paths[0], paths, code, name: EXCEPTIONAL_VALUES[code], inserted: false });
       continue;
-    } else {
-      const ev = record.createElementNS(SDC4_NS, `sdc4:${e.ev}`);
-      ev.appendChild(record.createComment(` Validation error: ${e.message} `));
-      const evName = record.createElementNS(null, 'ev-name');
-      evName.appendChild(record.createTextNode(EXCEPTIONAL_VALUES[e.ev]));
-      ev.appendChild(evName);
-      const kids = childElements(parent);
-      const at = insertionIndex(parent);
-      if (at < kids.length) parent.insertBefore(ev, kids[at]);
-      else parent.appendChild(ev);
-      result.recoveries.push({ path: e.path, code: e.ev, name: EXCEPTIONAL_VALUES[e.ev], inserted: true });
     }
-    covered.add(parent);
+    const codes = new Set(group.map((e) => e.ev!));
+    const code = codes.size === 1 ? group[0].ev! : 'INV';
+    const ev = record.createElementNS(SDC4_NS, `sdc4:${code}`);
+    ev.appendChild(record.createComment(` Validation error: ${group.map((e) => e.message).join('; ')} `));
+    const evName = record.createElementNS(null, 'ev-name');
+    evName.appendChild(record.createTextNode(EXCEPTIONAL_VALUES[code]));
+    ev.appendChild(evName);
+    const kids = childElements(parent);
+    const at = insertionIndex(parent);
+    if (at < kids.length) parent.insertBefore(ev, kids[at]);
+    else parent.appendChild(ev);
+    result.recoveries.push({ path: paths[0], paths, code, name: EXCEPTIONAL_VALUES[code], inserted: true });
+  }
+
+  // Every error is covered or reported. If the count ever disagrees, refuse the record rather than
+  // return it as recovered.
+  const accounted = new Set<SdcError>(result.unrecoverable);
+  for (const g of groups.values()) for (const e of g) accounted.add(e);
+  const missing = errors.filter((e) => !accounted.has(e));
+  if (missing.length) {
+    console.error(`sdcvalidator-ts: recovery accounted for ${errors.length - missing.length} of ${errors.length} errors; refusing the record`);
+    result.unrecoverable.push(...missing);
   }
   result.ok = result.unrecoverable.length === 0;
   return result;

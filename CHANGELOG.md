@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Recovery places each ExceptionalValue on the element the error is about.** Paths carry no
+  position indexes, so same-named siblings (repeated `ReferenceRange` elements) share a path;
+  recovery now locates the element the validator reported rather than the first match for the path,
+  so a failure in the second sibling is recovered in the second.
+- **Recovery accounts for every error in a value.** A value failing in more than one element gets
+  one ExceptionalValue covering them all (`INV` when their codes differ); `Recovery.paths` lists every
+  failing element (`path` stays the first). Every error is in a recovery's `paths` or in
+  `unrecoverable`; a count that disagrees refuses the record.
+- `findByPath` honours a position index (`name[2]`) and returns undefined for a step that matches
+  more than one element, instead of taking the first.
+- The conformance suite (sdcvalidator 4.7.0, 167 cases) is met, including the new
+  `m-two-in-one-value` and `m-repeat-second` cases.
+
 ## [4.1.0] - 2026-11-09
 
 ### Added

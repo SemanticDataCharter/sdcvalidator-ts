@@ -5,8 +5,8 @@ and recovers semantic errors with ISO 21090 ExceptionalValues, giving the same r
 [sdcvalidator](https://github.com/SemanticDataCharter/sdcvalidator), the reference implementation,
 on its conformance suite.
 
-**Conforms to:** sdcvalidator **4.6.3** (all 151 cases of
-[its conformance suite](https://github.com/SemanticDataCharter/sdcvalidator/tree/v4.6.3/conformance)).
+**Conforms to:** sdcvalidator **4.7.0** (all 167 cases of
+[its conformance suite](https://github.com/SemanticDataCharter/sdcvalidator/tree/v4.7.0/conformance)).
 CI runs that release's suite, pinned by tag.
 
 It runs in Node (20 or later), Deno (including Supabase Edge Functions) and browsers. You supply the
@@ -24,7 +24,7 @@ const result = validator.validate(recordXml);
 // { valid, structural: [...], semantic: [{ path, ev, kind, constraint, message }, ...] }
 
 const recovered = validator.recover(recordXml);
-// { ok, recoveries: [{ path, code, name, inserted }], unrecoverable: [...], record, text }
+// { ok, recoveries: [{ path, paths, code, name, inserted }], unrecoverable: [...], record, text }
 // Throws StructuralValidationError if the record has structural errors.
 ```
 
@@ -54,7 +54,7 @@ Also listed on [mcprush](https://mcprush.com/semanticdatacharter/sdcvalidator-ts
 
 ## What "the same results" means
 
-The [conformance suite](https://github.com/SemanticDataCharter/sdcvalidator/tree/v4.6.3/conformance)
+The [conformance suite](https://github.com/SemanticDataCharter/sdcvalidator/tree/v4.7.0/conformance)
 compares, for every case:
 - the verdict;
 - structural and semantic errors by path;

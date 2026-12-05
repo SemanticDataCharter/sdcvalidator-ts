@@ -48,9 +48,17 @@ function evFor(kind: ErrorKind, path: string, constraint?: string): string | nul
   return constraint === 'enumeration' ? 'OTH' : 'INV';
 }
 
-function error(path: string, kind: ErrorKind, message: string, constraint?: string): SdcError {
+/**
+ * The element each error is about. Paths carry no position indexes, so two siblings with the same
+ * name share a path; recovery locates the element from here, never from the path alone.
+ */
+export const elementOf = new WeakMap<SdcError, Element>();
+
+function error(el: Element, path: string, kind: ErrorKind, message: string, constraint?: string): SdcError {
   const tier = kind === 'content' || kind === 'root' ? 'structural' : 'semantic';
-  return { path, tier, kind, constraint, ev: evFor(kind, path, constraint), message };
+  const e: SdcError = { path, tier, kind, constraint, ev: evFor(kind, path, constraint), message };
+  elementOf.set(e, el);
+  return e;
 }
 
 /** A pending match of a child element to the declaration it satisfies. */
@@ -64,7 +72,7 @@ export class Validator {
     const path = '/' + clark(root);
     const decl = this.schema.element(clark(root));
     if (!decl || decl.abstract) {
-      errors.push(error(path, 'root', `root element ${clark(root)} is not declared`));
+      errors.push(error(root, path, 'root', `root element ${clark(root)} is not declared`));
       return errors;
     }
     this.element(root, decl, path, errors);
@@ -86,15 +94,15 @@ export class Validator {
 
   private simpleElement(el: Element, type: SimpleType, decl: ElementDecl, path: string, errors: SdcError[]) {
     if (childElements(el).length) {
-      errors.push(error(path, 'type', 'an element of simple type has element children'));
+      errors.push(error(el, path, 'type', 'an element of simple type has element children'));
       return;
     }
     const failures = checkSimple(directText(el), type);
-    for (const f of failures) errors.push(error(path, f.kind, f.message, f.constraint));
+    for (const f of failures) errors.push(error(el, path, f.kind, f.message, f.constraint));
     if (!failures.length && decl.fixed !== undefined) {
       const ws = whiteSpaceOf(type);
       if (normalizeWhiteSpace(directText(el), ws) !== normalizeWhiteSpace(decl.fixed, ws)) {
-        errors.push(error(path, 'fixed', `must have the fixed value '${decl.fixed}'`, 'fixed'));
+        errors.push(error(el, path, 'fixed', `must have the fixed value '${decl.fixed}'`, 'fixed'));
       }
     }
   }
@@ -102,14 +110,14 @@ export class Validator {
   private complexContent(el: Element, type: ComplexType, path: string, errors: SdcError[]) {
     const kids = childElements(el);
     if (!type.mixed && directText(el).trim()) {
-      errors.push(error(path, 'text', 'character data is not allowed in element-only content'));
+      errors.push(error(el, path, 'text', 'character data is not allowed in element-only content'));
     }
     const assignment: Assignment = new Array(kids.length);
     const matched = type.content
       ? firstComplete(matchParticle(this.schema, type.content, kids, 0, assignment), kids.length)
       : kids.length === 0;
     if (!matched) {
-      errors.push(error(path, 'content', 'the content does not match the content model'));
+      errors.push(error(el, path, 'content', 'the content does not match the content model'));
       // Keep validating the children the model can place, as the reference does.
       kids.forEach((kid, i) => {
         const decl = type.content ? findDeclaration(this.schema, type.content, kid) : undefined;
@@ -119,7 +127,7 @@ export class Validator {
     }
     kids.forEach((kid, i) => this.element(kid, assignment[i]!, `${path}/${clark(kid)}`, errors));
     for (const a of type.asserts) {
-      if (!evaluateAssertion(a, el)) errors.push(error(path, 'assertion', `assertion test is false: ${a.test}`, 'assertion'));
+      if (!evaluateAssertion(a, el)) errors.push(error(el, path, 'assertion', `assertion test is false: ${a.test}`, 'assertion'));
     }
   }
 }
