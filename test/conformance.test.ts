@@ -20,7 +20,7 @@ interface Expected {
   valid: boolean;
   structural: string[];
   semantic: { path: string; ev: string | null }[];
-  recover: { rejected: string } | { ok: boolean; recoveries: { path: string; code: string; inserted: boolean }[]; unrecoverable: string[] };
+  recover: { rejected: string } | { ok: boolean; recoveries: { path: string; paths: string[]; code: string; inserted: boolean }[]; unrecoverable: string[] };
   recovered?: string;
 }
 
@@ -81,7 +81,7 @@ for (const c of manifest.cases) {
     const r = v.recover(record);
     assert.equal(r.ok, expected.recover.ok, 'recovery ok');
     assert.deepEqual(
-      r.recoveries.map(({ path, code, inserted }) => ({ code, inserted, path }))
+      r.recoveries.map(({ path, paths, code, inserted }) => ({ code, inserted, path, paths: [...paths].sort() }))
         .sort((a, b) => (a.path === b.path ? a.code.localeCompare(b.code) : a.path < b.path ? -1 : 1)),
       expected.recover.recoveries,
       'recoveries',
