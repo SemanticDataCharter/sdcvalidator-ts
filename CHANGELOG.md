@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Recovery no longer places an ExceptionalValue where the schema refuses one. An error on a cluster (an assertion that
+  requires a member, for one) has a cluster or the record as the parent an ExceptionalValue would go in; recovery used
+  to insert an INV there and report the record recovered. Such an error is now unrecoverable. Matches sdcvalidator
+  4.7.1; the conformance suite moves to v4.7.1, whose `halvorsen-torvale-order/m-assertion` expects the refusal.
+
 ## [4.2.1] - 2026-12-05
 
 The 4.2.0 changes below, published. The v4.2.0 tag's release stopped before publishing, because its release
