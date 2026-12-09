@@ -6,6 +6,7 @@
  */
 import type { SdcError } from './validate.js';
 import { elementOf, STRUCTURAL_ELEMENTS } from './validate.js';
+import type { Schema } from './schema.js';
 import { childElements, clark, Document, Element, localOf, SDC4_NS } from './xml.js';
 
 /** ISO 21090 codes and names, as the reference model and sdcvalidator define them. */
@@ -112,7 +113,31 @@ function insertionIndex(parent: Element): number {
  * recovery's `paths`) or listed in `unrecoverable`. A value that fails in more than one element gets
  * one ExceptionalValue that covers them all (INV when their codes differ).
  */
-export function recover(source: Document, errors: SdcError[]): RecoveryResult {
+/**
+ * Whether an element is the record (`dm-<id>`) or a cluster (`ms-<id>` whose type `mc-<id>` derives from
+ * ClusterType). Neither content model has a place for an ExceptionalValue.
+ */
+function isContainer(element: Element, schema: Schema | undefined): boolean {
+  const local = element.localName ?? '';
+  if (local.startsWith('dm-')) return true;
+  if (!local.startsWith('ms-') || !schema) return false;
+  const ns = element.namespaceURI ?? '';
+  const cluster = `{${ns}}ClusterType`;
+  let name: string | undefined = `{${ns}}mc-${local.slice(3)}`;
+  for (let depth = 0; name && depth < 64; depth++) {
+    if (name === cluster) return true;
+    let type;
+    try {
+      type = schema.typeByName(name);
+    } catch {
+      return false;
+    }
+    name = type.kind === 'complex' ? type.base : undefined;
+  }
+  return false;
+}
+
+export function recover(source: Document, errors: SdcError[], schema?: Schema): RecoveryResult {
   const structural = errors.filter((e) => e.tier === 'structural');
   if (structural.length) throw new StructuralValidationError(structural);
   const record = source.cloneNode(true) as Document;
@@ -124,7 +149,10 @@ export function recover(source: Document, errors: SdcError[]): RecoveryResult {
     const known = elementOf.get(e);
     const target = known ? counterpart(known, root) : findByPath(root, e.path);
     const parent = target?.parentNode as Element | undefined;
-    if (e.ev === null || !parent || parent.nodeType !== 1 || STRUCTURAL_ELEMENTS.has(localOf(steps(e.path).at(-1)!))) {
+    // An error whose parent is a cluster or the record (an assertion on a cluster that requires a member, say)
+    // has nowhere an ExceptionalValue can stand, so it cannot be covered.
+    if (e.ev === null || !parent || parent.nodeType !== 1 || STRUCTURAL_ELEMENTS.has(localOf(steps(e.path).at(-1)!))
+        || isContainer(parent, schema)) {
       result.unrecoverable.push(e);
       continue;
     }
