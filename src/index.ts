@@ -56,7 +56,7 @@ export class SDC4Validator {
   /** Recover a record; throws StructuralValidationError if it has structural errors. */
   recover(record: string | Document): RecoveryResult & { text: string } {
     const { doc, errors } = this.errors(record);
-    const result = recover(doc, errors);
+    const result = recover(doc, errors, this.validator.schema);
     return { ...result, text: serializeXml(result.record) };
   }
 }
