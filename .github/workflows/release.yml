@@ -6,7 +6,7 @@ on:
 
 env:
   # The sdcvalidator release this library conforms to; keep in step with test.yml.
-  SUITE_REF: v4.7.0
+  SUITE_REF: v4.7.1
 
 jobs:
   # A release starts only from a tag signed by the release key. Signing stays local; CI holds only the
