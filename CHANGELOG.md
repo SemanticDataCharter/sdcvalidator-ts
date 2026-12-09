@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-09
+
 ### Fixed
 - Recovery no longer places an ExceptionalValue where the schema refuses one. An error on a cluster (an assertion that
   requires a member, for one) has a cluster or the record as the parent an ExceptionalValue would go in; recovery used
